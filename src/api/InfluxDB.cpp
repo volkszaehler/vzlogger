@@ -417,11 +417,16 @@ void vz::api::InfluxDB::send() {
 				print(log_error, "InfluxDB response was %s", channel()->name(),
 					  _response->get_response().c_str());
 			}
-			// failure to insert: keep the readings in the send queue and retry next time
-			print(log_warning, "InfluxDB insert failed, keeping %i readings queued for retry",
-				  channel()->name(), _values.size());
-			if (_outage_start == 0)
+			// Failure to insert: keep the readings in the send queue and retry next time.
+			// Logged once per outage; the hourly report of pending readings and the
+			// "succeeded again" line tell how it goes on.
+			if (_outage_start == 0) {
 				_outage_start = time(NULL); // first failed insert of this outage
+				print(log_warning,
+					  "InfluxDB insert failed, keeping %zu reading%s queued for retry until the "
+					  "database is back",
+					  channel()->name(), _values.size(), _values.size() == 1 ? "" : "s");
+			}
 		}
 	} else { // there is nothing to send
 		print(log_info, "Nothing to send to InfluxDB api", channel()->name());
