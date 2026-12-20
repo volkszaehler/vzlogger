@@ -44,7 +44,7 @@ class ApiIF {
 	typedef vz::shared_ptr<ApiIF> Ptr;
 
 	ApiIF(Channel::Ptr ch) : _ch(ch) {}
-	virtual ~ApiIF() {};
+	virtual ~ApiIF(){};
 
 	/**
 	 * @brief send measurement values to middleware
@@ -56,7 +56,9 @@ class ApiIF {
 	/**
 	 * @brief number of readings that were not delivered yet.
 	 * By default these are all readings still in the channel buffer.
-	 * APIs that keep their own queue override this.
+	 * APIs that keep their own send queue override this.
+	 * Part of the workarounds for the channel buffer not keeping unsent readings
+	 * (see #717): with a fixed Buffer, the channel buffer alone would hold them.
 	 **/
 	virtual size_t pending() { return channel()->size(); }
 
