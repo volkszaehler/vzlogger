@@ -50,6 +50,9 @@ class InfluxDB : public ApiIF {
 
 	void register_device();
 
+	// readings in the channel buffer plus those queued here while the database is unreachable
+	size_t pending() { return channel()->size() + _values.size(); }
+
   private:
 	CurlResponse *response() { return _response.get(); }
 
@@ -73,6 +76,8 @@ class InfluxDB : public ApiIF {
 	CurlResponse::Ptr _response;
 
 	int64_t _last_timestamp; /* remember last timestamp */
+	time_t _outage_start;    /* time of the first failed insert, 0 = no outage */
+	size_t _dropped;         /* readings dropped during the outage, queue was full */
 	// duplicates support:
 	Reading *_lastReadingSent;
 

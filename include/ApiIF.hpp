@@ -53,6 +53,15 @@ class ApiIF {
 	virtual void send() = 0;
 	virtual void register_device() = 0;
 
+	/**
+	 * @brief number of readings that were not delivered yet.
+	 * By default these are all readings still in the channel buffer.
+	 * APIs that keep their own send queue override this.
+	 * Part of the workarounds for the channel buffer not keeping unsent readings
+	 * (see #717): with a fixed Buffer, the channel buffer alone would hold them.
+	 **/
+	virtual size_t pending() { return channel()->size(); }
+
   protected:
 	Channel::Ptr channel() { return _ch; }
 
