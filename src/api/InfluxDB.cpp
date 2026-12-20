@@ -40,28 +40,9 @@
 
 extern Config_Options options;
 
-// While the backlog is delivered after an outage, a progress line is logged at most this often.
-static const time_t CATCH_UP_LOG_INTERVAL_S = 30;
-
-// "1 h 23 min", "12 min 5 s" or "40 s", for the outage duration in the log.
-static std::string format_duration(time_t seconds) {
-	char buf[48];
-	if (seconds < 0)
-		seconds = 0;
-	if (seconds >= 3600)
-		snprintf(buf, sizeof(buf), "%ld h %ld min", (long)(seconds / 3600),
-				 (long)((seconds % 3600) / 60));
-	else if (seconds >= 60)
-		snprintf(buf, sizeof(buf), "%ld min %ld s", (long)(seconds / 60), (long)(seconds % 60));
-	else
-		snprintf(buf, sizeof(buf), "%ld s", (long)seconds);
-	return buf;
-}
-
 vz::api::InfluxDB::InfluxDB(const Channel::Ptr &ch, const std::list<Option> &pOptions)
-	: ApiIF(ch), _response(new vz::api::CurlResponse()), _last_timestamp(0), _send_failed(false),
-	  _outage_start(0), _outage_duration(0), _recovery_started(false), _last_progress_log(0),
-	  _recovery_sent(0), _dropped(0), _lastReadingSent(0) {
+	: ApiIF(ch), _response(new vz::api::CurlResponse()), _last_timestamp(0), _outage_start(0),
+	  _dropped(0), _lastReadingSent(0) {
 	OptionList optlist;
 	print(log_debug, "InfluxDB API initialize", ch->name());
 
@@ -416,48 +397,16 @@ void vz::api::InfluxDB::send() {
 			for (int i = 0; i < request_body_lines && !_values.empty(); i++) {
 				_values.pop_front();
 			}
-			if (_send_failed) {
-				// The database is back. A backlog takes several requests (max_batch_inserts
-				// readings each) to deliver, so keep the user informed until the queue is empty.
-				time_t now = time(NULL);
-				_recovery_sent += request_body_lines;
-				const bool first = !_recovery_started;
-				if (first) {
-					// same level as the failure warning, so both show up at the same verbosity
-					print(
-						log_warning,
-						"InfluxDB insert succeeded again, sent %i queued readings, %i still queued",
-						channel()->name(), request_body_lines, _values.size());
-					_recovery_started = true;
-					_outage_duration = now - _outage_start;
-					_last_progress_log = now;
-				}
-				if (_values.empty()) {
-					// Backlog delivered. Nothing more to say for an outage that was over after one
-					// request, unless readings were lost.
-					if (!first || _dropped > 0) {
-						print(log_warning,
-							  "InfluxDB caught up: all %zu queued readings sent (outage %s, %zu "
-							  "dropped)",
-							  channel()->name(), _recovery_sent,
-							  format_duration(_outage_duration).c_str(), _dropped);
-					}
-					_send_failed = false;
-					_recovery_started = false;
-					_outage_start = 0;
-					_recovery_sent = 0;
-					_dropped = 0;
-				} else if (!first && now - _last_progress_log >= CATCH_UP_LOG_INTERVAL_S) {
-					// New readings keep arriving, so the total grows while the backlog drains.
-					size_t total = _recovery_sent + _values.size();
-					print(
-						log_warning,
-						"InfluxDB catching up: %zu of %zu queued readings sent (%zu%%), %zu still "
-						"queued",
-						channel()->name(), _recovery_sent, total, _recovery_sent * 100 / total,
-						_values.size());
-					_last_progress_log = now;
-				}
+			if (_outage_start != 0) {
+				// The previous insert(s) had failed, but this one succeeded: the outage is over.
+				// Any remaining backlog is sent with the next requests, max_batch_inserts each.
+				print(log_warning,
+					  "InfluxDB insert succeeded again after an outage of %.1f min: sent %i queued "
+					  "readings, %zu still queued, %zu dropped",
+					  channel()->name(), (time(NULL) - _outage_start) / 60.0, request_body_lines,
+					  _values.size(), _dropped);
+				_outage_start = 0;
+				_dropped = 0;
 			}
 		} else {
 			if (curl_code != CURLE_OK) {
@@ -472,10 +421,8 @@ void vz::api::InfluxDB::send() {
 			// failure to insert: keep the readings in the send queue and retry next time
 			print(log_warning, "InfluxDB insert failed, keeping %i readings queued for retry",
 				  channel()->name(), _values.size());
-			if (!_send_failed)
+			if (_outage_start == 0)
 				_outage_start = time(NULL); // first failed insert of this outage
-			_send_failed = true;
-			_recovery_started = false; // log "succeeded again" again after a relapse
 		}
 	} else { // there is nothing to send
 		print(log_info, "Nothing to send to InfluxDB api", channel()->name());

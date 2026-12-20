@@ -76,14 +76,8 @@ class InfluxDB : public ApiIF {
 	CurlResponse::Ptr _response;
 
 	int64_t _last_timestamp; /* remember last timestamp */
-	bool _send_failed;       /* last insert failed, log when it succeeds again */
-	// Progress of an outage, to tell the user how the backlog is delivered afterwards:
 	time_t _outage_start;    /* time of the first failed insert, 0 = no outage */
-	time_t _outage_duration; /* seconds from the first failed insert until the database was back */
-	bool _recovery_started;  /* first insert after the outage succeeded and was logged */
-	time_t _last_progress_log; /* time of the last "succeeded again"/"catching up" line */
-	size_t _recovery_sent;     /* readings delivered since the outage ended */
-	size_t _dropped;           /* readings dropped during the outage, queue was full */
+	size_t _dropped;         /* readings dropped during the outage, queue was full */
 	// duplicates support:
 	Reading *_lastReadingSent;
 
