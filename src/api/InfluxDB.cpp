@@ -317,12 +317,15 @@ void vz::api::InfluxDB::send() {
 
 	print(log_debug, "Send queue has %i items", channel()->name(), _values.size());
 
-	// delete the oldest items if the queue grows too large
+	// Delete the oldest items if the queue grows too large. While the database stays
+	// unreachable this happens with every new reading, so it is logged only the first
+	// time; the number of dropped readings is in the "succeeded again" line.
 	if (_values.size() > (unsigned)_max_buffer_size) {
-		print(log_warning,
-			  "Send queue too big (%i items). Deleting oldest items. (This indicates a "
-			  "connection problem)",
-			  channel()->name(), _values.size());
+		if (_dropped == 0)
+			print(log_warning,
+				  "Send queue full (max_buffer_size %i), dropping the oldest readings until the "
+				  "database is back. (This indicates a connection problem)",
+				  channel()->name(), _max_buffer_size);
 		while (_values.size() > (unsigned)_max_buffer_size) {
 			_values.pop_front();
 			_dropped++; // reported once the backlog is delivered
