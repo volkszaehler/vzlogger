@@ -426,9 +426,9 @@ void vz::api::InfluxDB::send() {
 			if (_outage_start == 0) {
 				_outage_start = time(NULL); // first failed insert of this outage
 				print(log_warning,
-					  "InfluxDB insert failed, keeping %zu reading%s queued for retry until the "
+					  "InfluxDB insert failed, keeping the readings queued for retry until the "
 					  "database is back",
-					  channel()->name(), _values.size(), _values.size() == 1 ? "" : "s");
+					  channel()->name());
 			}
 		}
 	} else { // there is nothing to send
