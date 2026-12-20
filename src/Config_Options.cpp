@@ -296,8 +296,11 @@ void Config_Options::config_parse_channel(Json &jso, MeterMap &mapping) {
 	}
 
 	Channel::Ptr ch(new Channel(options, apiProtocol_str.c_str(), uuid, id));
-	print(log_info, "New channel initialized (uuid=...%s api=%s id=%s)", ch->name(), uuid + 30,
-		  apiProtocol_str.c_str(), (id_str) ? id_str : "(none)");
+	// log only the last 6 characters of a full 36-character UUID, the whole UUID if shorter
+	// (config_validate_uuid() doesn't check the length)
+	print(log_info, "New channel initialized (uuid=...%s api=%s id=%s)", ch->name(),
+		  strlen(uuid) > 30 ? uuid + 30 : uuid, apiProtocol_str.c_str(),
+		  (id_str) ? id_str : "(none)");
 	mapping.push_back(ch);
 }
 
