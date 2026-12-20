@@ -259,12 +259,11 @@ void vz::api::InfluxDB::send() {
 	const int duplicates = channel()->duplicates();
 	const int duplicates_ms = duplicates * 1000;
 
-	// Move all readings from the channel buffer into our own queue (_values).
+	// Move all readings from the channel buffer into the send queue (_values).
 	// The reading thread calls buf->clean() after every meter read, which erases every
-	// reading marked as deleted. So we must not keep unsent readings in the channel buffer
-	// while the (possibly long, e.g. timing out) HTTP request is running: they would be
-	// gone before we could undelete them. Instead we own them in _values and only remove
-	// them from there once InfluxDB acknowledged them.
+	// reading marked as deleted, so unsent readings can not be relied on to stay in the
+	// channel buffer while the (possibly long, e.g. timing out) HTTP request is running
+	// (see #717). They stay in _values until InfluxDB has accepted them.
 	// The duplicates/timestamp filter is applied here, while queueing, so its state
 	// (_last_timestamp, _lastReadingSent) reflects what has been queued and does not
 	// cause queued-but-unsent readings to be skipped on a retry.
